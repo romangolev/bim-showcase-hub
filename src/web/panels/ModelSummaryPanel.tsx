@@ -16,13 +16,14 @@ import {
   formatPercent,
   MAX_SUMMARY_COLUMNS,
   MAX_SUMMARY_ROWS,
+  resolveSummaryProperties,
   type SummaryAggregate,
   type SummaryEntry,
   type SummaryView,
   summarize,
+  summaryReadProperties,
   summaryTable,
   viewEntries,
-  viewPropertyNames,
 } from '../extensions/modelSummary.js';
 import { formatCount } from '../i18n/format.js';
 import { useT } from '../i18n/i18n.js';
@@ -88,7 +89,7 @@ export function ModelSummaryPanel({
   const setProperties = (properties: readonly string[]) =>
     setSpec((prev) => ({ ...prev, properties }));
   const readNames = useMemo(
-    () => viewPropertyNames(propertyNames, view.columns),
+    () => summaryReadProperties(propertyNames, view.columns),
     [propertyNames, view.columns],
   );
   const state = useScopedRows(resolved, {
@@ -96,21 +97,25 @@ export function ModelSummaryPanel({
     autoRefresh: view.autoRefresh,
     ...(scope ? { models: scope } : {}),
   });
+  const sourceRows = state.rows.length > 0 ? state.rows : state.partialRows;
+  const effectiveProperties = useMemo(
+    () => resolveSummaryProperties(sourceRows, propertyNames),
+    [sourceRows, propertyNames],
+  );
   const partialEntries = useMemo(
     () =>
       state.partialRows.length > 0
-        ? summarize(state.partialRows, propertyNames)
+        ? summarize(state.partialRows, effectiveProperties)
         : EMPTY,
-    [state.partialRows, propertyNames],
+    [state.partialRows, effectiveProperties],
   );
   const entries = useMemo(
     () =>
       state.rows.length > 0
-        ? summarize(state.rows, propertyNames)
+        ? summarize(state.rows, effectiveProperties)
         : partialEntries,
-    [state.rows, propertyNames, partialEntries],
+    [state.rows, effectiveProperties, partialEntries],
   );
-  const sourceRows = state.rows.length > 0 ? state.rows : state.partialRows;
 
   const [active, setActive] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -131,7 +136,7 @@ export function ModelSummaryPanel({
   }) =>
     openSummaryProperty({
       adapter: resolved,
-      properties: propertyNames,
+      properties: effectiveProperties,
       view,
       role: 'column',
       ...(initial ? { initial } : {}),
@@ -401,7 +406,7 @@ export function ModelSummaryPanel({
               activeKey={active}
               onPick={pick}
               view={view}
-              propertyNames={propertyNames}
+              propertyNames={effectiveProperties}
               rows={sourceRows}
               onTitleChange={(property, title) =>
                 patch({

@@ -15,6 +15,18 @@ export const DEFAULT_SUMMARY_PROPERTIES: readonly string[] = [
   'Name',
 ];
 
+export const IFC_SUMMARY_PROPERTIES: readonly string[] = [
+  'IfcClass',
+  'IfcSpatialContainer',
+  'Material',
+];
+
+const REVIT_SUMMARY_MARKERS: readonly string[] = [
+  'Category',
+  'Assembly Code',
+  'Classification Code',
+];
+
 export const EMPTY_VALUE_LABEL = '(empty)';
 
 export interface SummaryEntry {
@@ -453,6 +465,46 @@ export function viewPropertyNames(
       ),
     ]),
   ];
+}
+
+export function isDefaultSummaryProperties(
+  properties: readonly string[],
+): boolean {
+  return (
+    properties.length === DEFAULT_SUMMARY_PROPERTIES.length &&
+    DEFAULT_SUMMARY_PROPERTIES.every((name, i) => properties[i] === name)
+  );
+}
+
+export function summaryReadProperties(
+  properties: readonly string[],
+  columns: readonly ColumnRef[],
+): string[] {
+  const base = viewPropertyNames(properties, columns);
+  if (!isDefaultSummaryProperties(properties)) return base;
+  return [...new Set([...base, ...IFC_SUMMARY_PROPERTIES])];
+}
+
+function hasAnyValue(rows: readonly PropertyRow[], property: string): boolean {
+  return rows.some(
+    (row) => formatValue(row.properties[property]) !== EMPTY_VALUE_LABEL,
+  );
+}
+
+export function resolveSummaryProperties(
+  rows: readonly PropertyRow[],
+  properties: readonly string[],
+): readonly string[] {
+  if (rows.length === 0 || !isDefaultSummaryProperties(properties)) {
+    return properties;
+  }
+  if (REVIT_SUMMARY_MARKERS.some((name) => hasAnyValue(rows, name))) {
+    return properties;
+  }
+  if (hasAnyValue(rows, 'IfcClass')) {
+    return IFC_SUMMARY_PROPERTIES;
+  }
+  return properties;
 }
 
 export function formatCell(

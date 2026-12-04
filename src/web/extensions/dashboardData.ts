@@ -13,6 +13,13 @@ export const DEFAULT_DASHBOARD_PROPERTIES: readonly string[] = [
   'Name',
 ];
 
+export const IFC_DASHBOARD_PROPERTIES: readonly string[] = [
+  'IfcClass',
+  'IfcSpatialContainer',
+  'Material',
+  'ObjectType',
+];
+
 export { type ParsedMeasure, parseMeasure };
 
 export const OTHER_LABEL = 'Other';
@@ -361,6 +368,69 @@ export function availableProperties(
       return label !== EMPTY_VALUE_LABEL;
     }),
   );
+}
+
+const DEFAULT_CHART_PROPERTY = DEFAULT_DASHBOARD_PROPERTIES[0] ?? 'Category';
+
+export function isDefaultDashboardProperties(
+  properties: readonly string[],
+): boolean {
+  return (
+    properties.length === DEFAULT_DASHBOARD_PROPERTIES.length &&
+    DEFAULT_DASHBOARD_PROPERTIES.every((name, i) => properties[i] === name)
+  );
+}
+
+export function isDefaultDashboardCharts(
+  charts: readonly { property: string }[],
+): boolean {
+  return (
+    charts.length > 0 &&
+    charts.every((chart) => chart.property === DEFAULT_CHART_PROPERTY)
+  );
+}
+
+export function dashboardCandidates(properties: readonly string[]): string[] {
+  return [
+    ...new Set([
+      ...properties.filter((name) => name !== 'Name'),
+      ...IFC_DASHBOARD_PROPERTIES,
+      ...properties,
+    ]),
+  ];
+}
+
+export function resolveChartProperties(
+  rows: readonly PropertyRow[],
+  charts: readonly { property: string }[],
+  candidates: readonly string[] = DEFAULT_DASHBOARD_PROPERTIES,
+): (string | null)[] {
+  const present = charts.map(
+    (chart) => availableProperties(rows, [chart.property]).length > 0,
+  );
+  if (present.some(Boolean)) {
+    return charts.map((chart, index) =>
+      present[index] ? chart.property : null,
+    );
+  }
+  if (
+    !isDefaultDashboardProperties(candidates) ||
+    !isDefaultDashboardCharts(charts) ||
+    availableProperties(rows, ['IfcClass']).length === 0
+  ) {
+    return charts.map(() => null);
+  }
+  const fallbackPool = availableProperties(
+    rows,
+    dashboardCandidates(candidates),
+  );
+  const used = new Set<string>();
+  return charts.map(() => {
+    const picked =
+      fallbackPool.find((name) => !used.has(name)) ?? fallbackPool[0] ?? null;
+    if (picked) used.add(picked);
+    return picked;
+  });
 }
 
 export interface ChartTheme {

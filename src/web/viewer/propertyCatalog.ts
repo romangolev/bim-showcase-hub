@@ -1,4 +1,4 @@
-import type { PropertyInfo } from './propertyReads.js';
+import { isInternalProperty, type PropertyInfo } from './propertyReads.js';
 
 export interface CatalogGroup {
   category: string;
@@ -12,6 +12,7 @@ export function groupCatalog(
   const needle = query.trim().toLowerCase();
   const groups = new Map<string, PropertyInfo[]>();
   for (const info of catalog) {
+    if (isInternalProperty(info)) continue;
     const hit =
       !needle ||
       info.name.toLowerCase().includes(needle) ||

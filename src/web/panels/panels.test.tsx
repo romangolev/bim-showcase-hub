@@ -278,6 +278,198 @@ describe('DashboardPanel', () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it('falls back to available IFC properties instead of showing an empty board', async () => {
+    const adapter = await loaded();
+    vi.spyOn(adapter, 'getLeafProperties').mockResolvedValue([
+      {
+        dbId: 1,
+        name: 'Wall 1',
+        properties: {
+          Category: null,
+          Level: null,
+          'Assembly Code': null,
+          'Classification Code': null,
+          Name: 'Wall 1',
+          IfcClass: 'IfcWall',
+          IfcSpatialContainer: 'Level 1',
+          Material: 'Concrete',
+          ObjectType: null,
+        },
+      },
+      {
+        dbId: 2,
+        name: 'Slab 1',
+        properties: {
+          Category: null,
+          Level: null,
+          'Assembly Code': null,
+          'Classification Code': null,
+          Name: 'Slab 1',
+          IfcClass: 'IfcSlab',
+          IfcSpatialContainer: 'Level 2',
+          Material: 'Steel',
+          ObjectType: null,
+        },
+      },
+    ]);
+    render(<DashboardPanel adapter={adapter} />);
+    expect(
+      await screen.findByRole('img', {
+        name: 'Bar chart of element counts by IfcClass',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', {
+        name: 'Doughnut chart of element share by IfcSpatialContainer',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to chart here')).not.toBeInTheDocument();
+  });
+
+  it('keeps existing IFC fallback charts visible after clicking Add chart', async () => {
+    const adapter = await loaded();
+    vi.spyOn(adapter, 'getLeafProperties').mockResolvedValue([
+      {
+        dbId: 1,
+        name: 'Wall 1',
+        properties: {
+          Category: null,
+          Level: null,
+          'Assembly Code': null,
+          'Classification Code': null,
+          Name: 'Wall 1',
+          IfcClass: 'IfcWall',
+          IfcSpatialContainer: 'Level 1',
+          Material: 'Concrete',
+          ObjectType: null,
+        },
+      },
+      {
+        dbId: 2,
+        name: 'Slab 1',
+        properties: {
+          Category: null,
+          Level: null,
+          'Assembly Code': null,
+          'Classification Code': null,
+          Name: 'Slab 1',
+          IfcClass: 'IfcSlab',
+          IfcSpatialContainer: 'Level 2',
+          Material: 'Steel',
+          ObjectType: null,
+        },
+      },
+    ]);
+    render(<DashboardPanel adapter={adapter} />);
+    await screen.findByRole('img', {
+      name: 'Bar chart of element counts by IfcClass',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add chart' }));
+    expect(
+      await screen.findByRole('img', {
+        name: 'Bar chart of element counts by Material',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', {
+        name: 'Bar chart of element counts by IfcClass',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', {
+        name: 'Doughnut chart of element share by IfcSpatialContainer',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the second IFC fallback chart visible when changing chart 1 property', async () => {
+    const adapter = await loaded();
+    vi.spyOn(adapter, 'getLeafProperties').mockResolvedValue([
+      {
+        dbId: 1,
+        name: 'Wall 1',
+        properties: {
+          Category: null,
+          Level: null,
+          'Assembly Code': null,
+          'Classification Code': null,
+          Name: 'Wall 1',
+          IfcClass: 'IfcWall',
+          IfcSpatialContainer: 'Level 1',
+          Material: 'Concrete',
+          ObjectType: null,
+        },
+      },
+      {
+        dbId: 2,
+        name: 'Slab 1',
+        properties: {
+          Category: null,
+          Level: null,
+          'Assembly Code': null,
+          'Classification Code': null,
+          Name: 'Slab 1',
+          IfcClass: 'IfcSlab',
+          IfcSpatialContainer: 'Level 2',
+          Material: 'Steel',
+          ObjectType: null,
+        },
+      },
+    ]);
+    render(<DashboardPanel adapter={adapter} />);
+    await screen.findByRole('img', {
+      name: 'Bar chart of element counts by IfcClass',
+    });
+    fireEvent.click(
+      screen.getAllByRole('button', {
+        name: /^Options for Bar chart/,
+      })[0] as HTMLElement,
+    );
+    fireEvent.click(
+      screen.getByRole('menuitemcheckbox', { name: 'Group by Material' }),
+    );
+    expect(
+      await screen.findByRole('img', {
+        name: 'Bar chart of element counts by Material',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', {
+        name: 'Doughnut chart of element share by IfcSpatialContainer',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps custom dashboard empty instead of falling back to Material on non-IFC models', async () => {
+    window.localStorage.setItem(
+      BSH_KEYS.personal.dashboardView,
+      JSON.stringify({
+        charts: [{ property: 'FireRating' }],
+        properties: ['FireRating'],
+      }),
+    );
+    const adapter = await loaded();
+    vi.spyOn(adapter, 'getLeafProperties').mockResolvedValue([
+      {
+        dbId: 1,
+        name: 'Wall 1',
+        properties: {
+          FireRating: null,
+          Material: 'Concrete',
+        },
+      },
+    ]);
+    render(<DashboardPanel adapter={adapter} />);
+    expect(
+      await screen.findByText('Nothing to chart here'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('img', {
+        name: 'Bar chart of element counts by Material',
+      }),
+    ).toBeNull();
+  });
 });
 
 describe('SummaryTable scroll region', () => {

@@ -194,6 +194,31 @@ export function withCharts(
   return { ...view, charts, sizes: [] };
 }
 
+export function materializeCharts(
+  view: DashboardView,
+  resolvedProperties: readonly (string | null)[],
+  extraProperties: readonly string[] = [],
+): DashboardView {
+  if (resolvedProperties.length !== view.charts.length) return view;
+  const changed = view.charts.some((chart, index) => {
+    const resolved = resolvedProperties[index];
+    return (
+      resolved !== null && resolved !== undefined && resolved !== chart.property
+    );
+  });
+  if (!changed) return view;
+  const charts = view.charts.map((chart, index) => {
+    const resolved = resolvedProperties[index];
+    return resolved ? { ...chart, property: resolved } : chart;
+  });
+  const added = [
+    ...resolvedProperties.filter((prop): prop is string => prop !== null),
+    ...extraProperties,
+  ];
+  const properties = [...new Set([...view.properties, ...added])];
+  return { ...view, charts, properties };
+}
+
 export function patchChart(
   view: DashboardView,
   id: string,
@@ -207,9 +232,16 @@ export function patchChart(
   };
 }
 
-export function addChart(view: DashboardView): DashboardView {
+export function addChart(
+  view: DashboardView,
+  available?: readonly string[],
+): DashboardView {
   if (view.charts.length >= MAX_CHARTS) return view;
+  const used = new Set(view.charts.map((chart) => chart.property));
+  const pool = available?.filter((name) => name.trim() !== '') ?? [];
   const property =
+    pool.find((name) => !used.has(name)) ??
+    pool[0] ??
     view.charts[view.charts.length - 1]?.property ??
     view.properties[0] ??
     DEFAULT_DASHBOARD_PROPERTIES[0] ??

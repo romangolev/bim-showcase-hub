@@ -192,13 +192,21 @@ export function sumProgress(
   };
 }
 
+export function isInternalProperty(
+  info: Pick<PropertyInfo, 'name' | 'category'>,
+): boolean {
+  return info.category.startsWith('__') || info.name.startsWith('__');
+}
+
 export function mergeInfos(
   lists: readonly (readonly PropertyInfo[])[],
 ): PropertyInfo[] {
   const seen = new Map<string, PropertyInfo>();
   for (const list of lists) {
-    for (const info of list)
+    for (const info of list) {
+      if (isInternalProperty(info)) continue;
       seen.set(`${info.category}\u0000${info.name}`, info);
+    }
   }
   return [...seen.values()].sort(
     (a, b) =>

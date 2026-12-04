@@ -7,7 +7,12 @@ import {
   bucketLabels,
   buildChart,
   type ChartData,
+  dashboardCandidates,
+  IFC_DASHBOARD_PROPERTIES,
+  isDefaultDashboardCharts,
+  isDefaultDashboardProperties,
   readChartTheme,
+  resolveChartProperties,
   selectedBuckets,
   seriesColors,
 } from '../extensions/dashboardData.js';
@@ -15,7 +20,9 @@ import {
   addChart,
   chartTitle,
   type DashboardOrientation,
+  type DashboardView,
   MAX_CHARTS,
+  materializeCharts,
   patchChart,
   removeChart,
   viewSpec,
@@ -98,6 +105,12 @@ export function DashboardPanel({
   const chartSpecs = view.charts;
   const readNames = useMemo(() => {
     const names = new Set(view.properties);
+    if (
+      isDefaultDashboardProperties(view.properties) &&
+      isDefaultDashboardCharts(chartSpecs)
+    ) {
+      for (const name of IFC_DASHBOARD_PROPERTIES) names.add(name);
+    }
     for (const item of chartSpecs) names.add(item.property);
     if (spec.aggregate !== 'count' && spec.measure) names.add(spec.measure);
     if (main) {
@@ -117,25 +130,80 @@ export function DashboardPanel({
 
   const usable = state.status === 'ready' || state.status === 'cancelled';
 
+  const resolvedProperties = useMemo(
+    () =>
+      usable
+        ? resolveChartProperties(state.rows, chartSpecs, view.properties)
+        : chartSpecs.map(() => null),
+    [usable, state.rows, chartSpecs, view.properties],
+  );
+
+  const ifcFallbackActive = useMemo(
+    () =>
+      usable &&
+      isDefaultDashboardProperties(view.properties) &&
+      isDefaultDashboardCharts(chartSpecs) &&
+      resolvedProperties.some(
+        (prop, index) => prop !== null && prop !== chartSpecs[index]?.property,
+      ),
+    [usable, view.properties, chartSpecs, resolvedProperties],
+  );
+
   const menuProperties = useMemo(
     () =>
       state.rows.length > 0
-        ? availableProperties(state.rows, view.properties)
+        ? availableProperties(
+            state.rows,
+            ifcFallbackActive
+              ? dashboardCandidates(view.properties)
+              : view.properties,
+          )
         : view.properties,
-    [state.rows, view.properties],
+    [state.rows, view.properties, ifcFallbackActive],
   );
+
+  const materialize = (prev: DashboardView) =>
+    ifcFallbackActive
+      ? materializeCharts(
+          prev,
+          resolvedProperties,
+          menuProperties.filter((name) =>
+            IFC_DASHBOARD_PROPERTIES.includes(name),
+          ),
+        )
+      : prev;
+
+  const displaySpecs = useMemo(
+    () =>
+      chartSpecs.map((item, index) => {
+        const property = resolvedProperties[index];
+        return property && property !== item.property
+          ? { ...item, property }
+          : item;
+      }),
+    [chartSpecs, resolvedProperties],
+  );
+
+  const addChartCandidates = useMemo(() => {
+    if (state.rows.length === 0) return undefined;
+    const shownProps = new Set(
+      resolvedProperties.filter((p): p is string => p !== null),
+    );
+    return [
+      ...menuProperties.filter((p) => !shownProps.has(p)),
+      ...menuProperties.filter((p) => shownProps.has(p)),
+    ];
+  }, [state.rows.length, menuProperties, resolvedProperties]);
 
   const built = useMemo(
     () =>
-      chartSpecs.map((item) => {
-        if (
-          !usable ||
-          availableProperties(state.rows, [item.property]).length === 0
-        ) {
+      chartSpecs.map((_item, index) => {
+        const property = resolvedProperties[index];
+        if (!usable || !property) {
           return null;
         }
         const shaped = buildChart(state.rows, {
-          property: item.property,
+          property,
           aggregate: spec.aggregate,
           measure: spec.measure,
           topN: spec.topN,
@@ -147,6 +215,7 @@ export function DashboardPanel({
       usable,
       state.rows,
       chartSpecs,
+      resolvedProperties,
       spec.aggregate,
       spec.measure,
       spec.topN,
@@ -319,7 +388,11 @@ export function DashboardPanel({
             ) : null}
             <Button
               disabled={chartSpecs.length >= MAX_CHARTS}
-              onClick={() => setView(addChart)}
+              onClick={() =>
+                setView((prev) =>
+                  addChart(materialize(prev), addChartCandidates),
+                )
+              }
             >
               {t('dashboard.addChart')}
             </Button>
@@ -393,14 +466,14 @@ export function DashboardPanel({
             orientation={view.orientation}
             sizes={view.sizes}
             onSizes={(sizes) => setView((prev) => ({ ...prev, sizes }))}
-            labels={chartSpecs.map(chartTitle)}
+            labels={displaySpecs.map(chartTitle)}
           >
             {chartSpecs.map((item, index) => {
               const data = built[index] ?? null;
               return (
                 <ChartTile
                   key={item.id}
-                  spec={item}
+                  spec={displaySpecs[index] ?? item}
                   chart={data}
                   properties={menuProperties}
                   language={language}
@@ -410,9 +483,13 @@ export function DashboardPanel({
                   pngLegend={view.pngLegend}
                   tableOpen={chartSettings.dataTable}
                   onChange={(patch) =>
-                    setView((prev) => patchChart(prev, item.id, patch))
+                    setView((prev) =>
+                      patchChart(materialize(prev), item.id, patch),
+                    )
                   }
-                  onRemove={() => setView((prev) => removeChart(prev, item.id))}
+                  onRemove={() =>
+                    setView((prev) => removeChart(materialize(prev), item.id))
+                  }
                   onSelectLabel={data ? crossFilter(data) : () => undefined}
                   onColorModel={data ? colorModel(data) : () => undefined}
                 />
