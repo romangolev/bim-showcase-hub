@@ -1,5 +1,6 @@
 import type { PropertyRow } from '../../shared/types.js';
 import { notifyUnauthorized } from '../api/client.js';
+import { getActiveLanguage } from '../i18n/activeLanguage.js';
 import { translateNow } from '../i18n/i18n.js';
 import type { IfcSourceRead } from '../ifc/types.js';
 import type { ThemeScheme } from '../theme/theme.js';
@@ -181,11 +182,13 @@ function initializeViewing(region: ViewerRegion): Promise<void> {
     return initialization.promise;
   }
   const api = apiForRegion(region);
+  const language = getActiveLanguage();
   const promise = new Promise<void>((resolve) => {
     viewing.Initializer(
       {
         env: 'AutodeskProduction',
         api,
+        ...(language ? { language } : {}),
         getAccessToken: (callback) => {
           fetchToken().then(
             (t) => callback(t.access_token, t.expires_in),

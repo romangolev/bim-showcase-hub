@@ -295,6 +295,7 @@ export interface GuiViewer3D {
 export interface InitializerOptions {
   env: string;
   api: string;
+  language?: string;
   getAccessToken: (cb: (token: string, expiresIn: number) => void) => void;
 }
 

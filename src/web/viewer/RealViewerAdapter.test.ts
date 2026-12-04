@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setActiveLanguage } from '../i18n/activeLanguage.js';
 import { buildToolGroup } from '../test/toolGroup.js';
 import {
   type AutodeskViewing,
@@ -1014,6 +1015,21 @@ describe('RealViewerAdapter initialization', () => {
       'This model is in the EU region',
     );
     expect(initializer).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the active app language to the initializer', async () => {
+    setActiveLanguage('de');
+    try {
+      const initializer = spyOnInitializer();
+      makeAdapter();
+      await adapter.load('dXJu');
+      expect(initializer).toHaveBeenCalledWith(
+        expect.objectContaining({ language: 'de' }),
+        expect.any(Function),
+      );
+    } finally {
+      setActiveLanguage('en');
+    }
   });
 });
 
